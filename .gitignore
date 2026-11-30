@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Переменные окружения (если не хочешь их светить)
+.env
+.env.local
+.env.*.local

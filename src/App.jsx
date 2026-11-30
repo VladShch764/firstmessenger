@@ -3,117 +3,170 @@ import LoginForm from './components/LoginForm.jsx';
 import BurgerMenu from './components/BurgerMenu.jsx';
 import MessageList from './components/MessageList.jsx';
 import MessageInput from './components/MessageInput.jsx';
+import ProfileModal from './components/ProfileModal.jsx';
 import {
-  USER_KEY,
-  MESSAGES_KEY,
-  CHATS_KEY,
-  MAX_MESSAGES,
-  MAX_FILE_SIZE,
-  safeGet,
-  safeSet,
-  safeRemove,
-} from './utils/storage.js';
+  getMe,
+  getChats,
+  getMessages,
+  getChatMembers, // <-- Добавили
+  sendTextMessage,
+  sendMediaMessage,
+  markChatRead,
+  logout as apiLogout,
+  deleteMe,
+} from './utils/api.js';
+import { connectRealtime, disconnectRealtime } from './utils/realtime.js';
 
-function loadUser() {
-  return safeGet(USER_KEY, null);
-}
-
-function loadMessages() {
-  return safeGet(MESSAGES_KEY, []);
-}
-
-function loadChats() {
-  return safeGet(CHATS_KEY, [
-    { id: 'general', name: 'Общий чат' },
-    { id: 'random', name: 'Второй чат' },
-  ]);
-}
+// Базовый URL для медиа (берем из env, если есть, иначе localhost)
+const MEDIA_BASE = import.meta.env.VITE_API_URL 
+  ? import.meta.env.VITE_API_URL.replace('/api', '') 
+  : 'http://localhost:8080';
 
 export default function App() {
-  const [user, setUser] = useState(loadUser);
-  const [messages, setMessages] = useState(loadMessages);
-  const [chats] = useState(loadChats);
-  const [activeChatId, setActiveChatId] = useState('general');
+  const [user, setUser] = useState(null);
+  const [booting, setBooting] = useState(true);
+  const [chats, setChats] = useState([]);
+  const [activeChatId, setActiveChatId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [chatMembers, setChatMembers] = useState({}); // Словарь участников
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
+  // --- Загрузка профиля при старте ---
   useEffect(() => {
-    safeSet(MESSAGES_KEY, messages.slice(-MAX_MESSAGES));
-  }, [messages]);
-
-  useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key === MESSAGES_KEY) setMessages(loadMessages());
-      if (e.key === USER_KEY) setUser(loadUser());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    (async () => {
+      try {
+        const me = await getMe();
+        setUser(me);
+      } catch {
+        setUser(null);
+      } finally {
+        setBooting(false);
+      }
+    })();
   }, []);
 
-  const chatMessages = useMemo(
-    () => messages.filter((m) => m.chatId === activeChatId),
-    [messages, activeChatId]
+  // --- Загрузка чатов + realtime ---
+  useEffect(() => {
+    if (!user) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = await getChats();
+        if (cancelled) return;
+        setChats(Array.isArray(list) ? list : list.items || []);
+        if (list.length > 0) setActiveChatId(list[0].id);
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+
+    connectRealtime((type, data) => {
+      if (type === 'message.new' && data.chat_id === activeChatId) {
+        setMessages((prev) => [...prev, data]);
+      } else if (type === 'chat.created' || type === 'chat.updated') {
+        getChats().then((l) => setChats(Array.isArray(l) ? l : l.items || []));
+      }
+    }).catch((e) => console.error('realtime:', e));
+
+    return () => {
+      cancelled = true;
+      disconnectRealtime();
+    };
+  }, [user]); // eslint-disable-line
+
+  // --- Загрузка сообщений и участников при смене чата ---
+  useEffect(() => {
+    if (!activeChatId) return;
+    (async () => {
+      try {
+        // 1. Грузим сообщения
+        const list = await getMessages(activeChatId);
+        setMessages(Array.isArray(list) ? list : list.items || []);
+
+        // 2. Грузим участников (для имен)
+        const membersList = await getChatMembers(activeChatId);
+        if (Array.isArray(membersList)) {
+          const membersMap = {};
+          membersList.forEach(m => { membersMap[m.id] = m; });
+          setChatMembers(membersMap);
+        }
+
+        await markChatRead(activeChatId);
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+  }, [activeChatId]);
+
+  const activeChat = useMemo(
+    () => chats.find((c) => c.id === activeChatId),
+    [chats, activeChatId]
   );
 
-  const handleLogin = (nickname) => {
-    const trimmed = nickname.trim();
-    if (!trimmed) return;
-    const newUser = { nickname: trimmed, loginAt: Date.now() };
-    setUser(newUser);
-    safeSet(USER_KEY, newUser);
-  };
+  const handleLoginSuccess = (me) => setUser(me);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (!window.confirm('Выйти из аккаунта?')) return;
+    await apiLogout();
+    disconnectRealtime();
     setUser(null);
-    safeRemove(USER_KEY);
+    setChats([]);
+    setMessages([]);
+    setActiveChatId(null);
+    setChatMembers({});
     setMenuOpen(false);
   };
 
-  const addMessage = ({ text, file }) => {
-    if (!user) return;
-
-    const trimmed = text.trim();
-    if (!trimmed && !file) return;
-
-    if (file && file.size > MAX_FILE_SIZE) {
-      window.alert(`Файл слишком большой. Максимум ${formatSize(MAX_FILE_SIZE)}.`);
-      return;
+  const handleDeleteAccount = async () => {
+    if (!window.confirm('Вы уверены, что хотите удалить аккаунт? Это действие необратимо.')) return;
+    try {
+      await deleteMe();
+      await apiLogout();
+      disconnectRealtime();
+      setUser(null);
+      setChats([]);
+      setMessages([]);
+      setActiveChatId(null);
+      setChatMembers({});
+      setMenuOpen(false);
+    } catch (error) {
+      alert(error.message);
     }
-
-    const message = {
-      id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()),
-      chatId: activeChatId,
-      author: user.nickname,
-      text: trimmed,
-      createdAt: Date.now(),
-      file: file
-        ? {
-            name: file.name,
-            type: file.type,
-            size: file.size,
-            dataUrl: file.dataUrl,
-          }
-        : null,
-    };
-
-    setMessages((prev) => [...prev, message]);
   };
 
-  const clearHistory = () => {
-    if (!window.confirm('Удалить историю этого чата?')) return;
-    setMessages((prev) => prev.filter((m) => m.chatId !== activeChatId));
+  const addMessage = async ({ text, file }) => {
+    if (!activeChatId) return;
+    try {
+      if (file) {
+        await sendMediaMessage(activeChatId, file, text?.trim() || '');
+      } else if (text?.trim()) {
+        await sendTextMessage(activeChatId, text.trim());
+      }
+      // Перезапрашиваем сообщения, чтобы сразу увидеть отправленное
+      const list = await getMessages(activeChatId);
+      setMessages(Array.isArray(list) ? list : list.items || []);
+    } catch (e) {
+      console.error(e);
+      alert(e.message);
+    }
   };
 
-  const activeChat = chats.find((c) => c.id === activeChatId);
+  const handleClearChat = async () => {
+    alert('Функция очистки в разработке');
+  };
+
+  if (booting) return <div style={{ padding: 24 }}>Загрузка...</div>;
 
   if (!user) {
     return (
       <>
         <header className="pages-header">
-          <h1>WhatisLove</h1>
+          <h1>Новый мессенджер</h1>
         </header>
         <main className="login-page">
-          <LoginForm onLogin={handleLogin} />
+          <LoginForm onSuccess={handleLoginSuccess} />
         </main>
       </>
     );
@@ -127,13 +180,10 @@ export default function App() {
           className="burger-btn"
           onClick={() => setMenuOpen(true)}
           aria-label="Открыть меню"
-          aria-expanded={menuOpen}
         >
-          <span />
-          <span />
-          <span />
+          <span /><span /><span />
         </button>
-        <h1>{activeChat?.name ?? 'Чат'}</h1>
+        <h1>Новый мессенджер</h1>
       </header>
 
       <BurgerMenu
@@ -142,32 +192,36 @@ export default function App() {
         user={user}
         chats={chats}
         activeChatId={activeChatId}
-        onSelectChat={(id) => {
-          setActiveChatId(id);
-          setMenuOpen(false);
-        }}
+        onSelectChat={(id) => { setActiveChatId(id); setMenuOpen(false); }}
         onLogout={handleLogout}
+        onDeleteAccount={handleDeleteAccount}
+        onOpenProfile={() => { setIsProfileOpen(true); setMenuOpen(false); }}
+        mediaBase={MEDIA_BASE} // Передаем базовый URL для аватарки
       />
 
       <main className="form">
         <div className="message">
-          <span>{activeChat?.name ?? 'История сообщений'}</span>
-          {chatMessages.length > 0 && (
-            <button type="button" className="clear-btn" onClick={clearHistory}>
-              Очистить
-            </button>
-          )}
+          <span>{activeChat?.title || 'Выберите чат'}</span>
         </div>
 
-        <MessageList messages={chatMessages} currentUser={user.nickname} />
+        <MessageList 
+          messages={messages} 
+          currentUserId={user.id} 
+          chatMembers={chatMembers} // Передаем участников
+          mediaBase={MEDIA_BASE} // Передаем базовый URL для файлов
+        />
+        
         <MessageInput onSend={addMessage} />
       </main>
+
+      {isProfileOpen && (
+        <ProfileModal 
+          user={user} 
+          mediaBase={MEDIA_BASE} // Передаем базовый URL для аватарки
+          onClose={() => setIsProfileOpen(false)} 
+          onUpdate={(updatedUser) => setUser(updatedUser)} 
+        />
+      )}
     </>
   );
-}
-
-function formatSize(bytes) {
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
