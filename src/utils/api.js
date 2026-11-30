@@ -7,7 +7,6 @@ import {
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
 
-// Чтобы не запускать несколько refresh одновременно
 let refreshPromise = null;
 
 async function refreshAccessToken() {
@@ -40,7 +39,6 @@ export async function apiFetch(path, options = {}) {
   let res = await fetch(url, { ...options, headers });
 
   if (res.status === 401) {
-    // Пробуем обновить токен один раз
     try {
       if (!refreshPromise) refreshPromise = refreshAccessToken();
       const newToken = await refreshPromise;
@@ -51,7 +49,6 @@ export async function apiFetch(path, options = {}) {
     } catch (e) {
       refreshPromise = null;
       clearTokens();
-      // Пробрасываем наверх — App разлогинит пользователя
       throw new Error('Unauthorized');
     }
   }
@@ -59,8 +56,7 @@ export async function apiFetch(path, options = {}) {
   return res;
 }
 
-// ---------- Auth ----------
-
+//Auth
 export async function login(username, password) {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
@@ -107,7 +103,6 @@ export async function logout() {
       body: JSON.stringify({ refresh_token }),
     });
   } catch {
-    // игнорируем
   }
   clearTokens();
 }
@@ -118,8 +113,7 @@ export async function getMe() {
   return res.json();
 }
 
-// ---------- Chats ----------
-
+//Chats 
 export async function getChats() {
   const res = await apiFetch('/chats');
   if (!res.ok) throw new Error('Не удалось загрузить чаты');
@@ -173,20 +167,18 @@ export async function searchUsers(q) {
   return res.json();
 }
 
-// ---------- Realtime ----------
+//Realtime
 
 export async function getRealtimeToken() {
   const res = await apiFetch('/realtime/token');
-  if (!res.ok) throw new Error('Не удалось получить realtime-токен');
-  return res.json(); // { token, channel, expires_in }
+  if (!res.ok) throw new Error('Не удалось получить токен');
+  return res.json();
 }
 
 export async function deleteMe() {
   const res = await apiFetch('/users/me', {
     method: 'DELETE',
   });
-  
-  // Сервер может вернуть 204 (No Content) при успехе
   if (!res.ok && res.status !== 204) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Не удалось удалить аккаунт');
@@ -194,15 +186,14 @@ export async function deleteMe() {
 }
 
 export async function clearChatMessages(chatId) {
-  // Пытаемся очистить сообщения. 
-  // Если сервер не поддерживает этот эндпоинт, он вернет ошибку.
+
   const res = await apiFetch(`/chats/${chatId}/messages`, {
     method: 'DELETE',
   });
   
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Сервер не поддерживает очистку сообщений');
+    throw new Error(err.detail || 'Ошибка удаления');
   }
 }
 
@@ -239,7 +230,7 @@ export async function changePassword(old_password, new_password) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Ошибка смены пароля (возможно, неверный старый пароль или слабый новый)');
+    throw new Error(err.detail || 'Ошибка смены пароля (старый пароль или слабый новый)');
   }
 }
 
