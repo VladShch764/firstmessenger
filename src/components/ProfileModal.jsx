@@ -58,7 +58,6 @@ export default function ProfileModal({ user, onClose, onUpdate, mediaBase }) {
           
           <div className="profile-avatar-edit">
             {user.avatar_url ? (
-              // Используем mediaBase
               <img src={`${mediaBase}${user.avatar_url}`} alt="avatar" className="profile-avatar-img" />
             ) : (
               <div className="profile-avatar-placeholder">

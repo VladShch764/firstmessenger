@@ -8,7 +8,6 @@ import {
   getMe,
   getChats,
   getMessages,
-  getChatMembers, // <-- Добавили
   sendTextMessage,
   sendMediaMessage,
   markChatRead,
@@ -17,7 +16,6 @@ import {
 } from './utils/api.js';
 import { connectRealtime, disconnectRealtime } from './utils/realtime.js';
 
-// Базовый URL для медиа (берем из env, если есть, иначе localhost)
 const MEDIA_BASE = import.meta.env.VITE_API_URL 
   ? import.meta.env.VITE_API_URL.replace('/api', '') 
   : 'http://localhost:8080';
@@ -28,11 +26,9 @@ export default function App() {
   const [chats, setChats] = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [chatMembers, setChatMembers] = useState({}); // Словарь участников
   const [menuOpen, setMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  // --- Загрузка профиля при старте ---
   useEffect(() => {
     (async () => {
       try {
@@ -46,7 +42,6 @@ export default function App() {
     })();
   }, []);
 
-  // --- Загрузка чатов + realtime ---
   useEffect(() => {
     if (!user) return;
 
@@ -74,26 +69,20 @@ export default function App() {
       cancelled = true;
       disconnectRealtime();
     };
-  }, [user]); // eslint-disable-line
+  }, [user]);
 
-  // --- Загрузка сообщений и участников при смене чата ---
   useEffect(() => {
     if (!activeChatId) return;
     (async () => {
       try {
-        // 1. Грузим сообщения
         const list = await getMessages(activeChatId);
-        setMessages(Array.isArray(list) ? list : list.items || []);
-
-        // 2. Грузим участников (для имен)
-        const membersList = await getChatMembers(activeChatId);
-        if (Array.isArray(membersList)) {
-          const membersMap = {};
-          membersList.forEach(m => { membersMap[m.id] = m; });
-          setChatMembers(membersMap);
+        const msgs = Array.isArray(list) ? list : list.items || [];
+        setMessages(msgs);
+        
+        if (msgs.length > 0) {
+          const lastMsgId = msgs[msgs.length - 1].id;
+          await markChatRead(activeChatId, lastMsgId);
         }
-
-        await markChatRead(activeChatId);
       } catch (e) {
         console.error(e);
       }
@@ -105,6 +94,14 @@ export default function App() {
     [chats, activeChatId]
   );
 
+  const chatMembers = useMemo(() => {
+    const map = {};
+    if (activeChat?.members) {
+      activeChat.members.forEach(m => { map[m.id] = m; });
+    }
+    return map;
+  }, [activeChat]);
+
   const handleLoginSuccess = (me) => setUser(me);
 
   const handleLogout = async () => {
@@ -115,7 +112,6 @@ export default function App() {
     setChats([]);
     setMessages([]);
     setActiveChatId(null);
-    setChatMembers({});
     setMenuOpen(false);
   };
 
@@ -129,7 +125,6 @@ export default function App() {
       setChats([]);
       setMessages([]);
       setActiveChatId(null);
-      setChatMembers({});
       setMenuOpen(false);
     } catch (error) {
       alert(error.message);
@@ -144,17 +139,12 @@ export default function App() {
       } else if (text?.trim()) {
         await sendTextMessage(activeChatId, text.trim());
       }
-      // Перезапрашиваем сообщения, чтобы сразу увидеть отправленное
       const list = await getMessages(activeChatId);
       setMessages(Array.isArray(list) ? list : list.items || []);
     } catch (e) {
       console.error(e);
       alert(e.message);
     }
-  };
-
-  const handleClearChat = async () => {
-    alert('Функция очистки в разработке');
   };
 
   if (booting) return <div style={{ padding: 24 }}>Загрузка...</div>;
@@ -196,7 +186,7 @@ export default function App() {
         onLogout={handleLogout}
         onDeleteAccount={handleDeleteAccount}
         onOpenProfile={() => { setIsProfileOpen(true); setMenuOpen(false); }}
-        mediaBase={MEDIA_BASE} // Передаем базовый URL для аватарки
+        mediaBase={MEDIA_BASE}
       />
 
       <main className="form">
@@ -207,8 +197,8 @@ export default function App() {
         <MessageList 
           messages={messages} 
           currentUserId={user.id} 
-          chatMembers={chatMembers} // Передаем участников
-          mediaBase={MEDIA_BASE} // Передаем базовый URL для файлов
+          chatMembers={chatMembers}
+          mediaBase={MEDIA_BASE}
         />
         
         <MessageInput onSend={addMessage} />
@@ -217,7 +207,7 @@ export default function App() {
       {isProfileOpen && (
         <ProfileModal 
           user={user} 
-          mediaBase={MEDIA_BASE} // Передаем базовый URL для аватарки
+          mediaBase={MEDIA_BASE}
           onClose={() => setIsProfileOpen(false)} 
           onUpdate={(updatedUser) => setUser(updatedUser)} 
         />

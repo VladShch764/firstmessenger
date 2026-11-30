@@ -56,7 +56,6 @@ export async function apiFetch(path, options = {}) {
   return res;
 }
 
-//Auth
 export async function login(username, password) {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
@@ -113,7 +112,57 @@ export async function getMe() {
   return res.json();
 }
 
-//Chats 
+export async function updateProfile(data) {
+  const res = await apiFetch('/users/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Не удалось обновить профиль');
+  return res.json();
+}
+
+export async function updateAvatar(file) {
+  const form = new FormData();
+  form.append('file', file);
+
+  const res = await apiFetch('/users/me/avatar', {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) throw new Error('Не удалось обновить аватар');
+  return res.json();
+}
+
+export async function changePassword(old_password, new_password) {
+  const res = await apiFetch('/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ old_password, new_password }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Ошибка смены пароля');
+  }
+}
+
+export async function deleteMe() {
+  const res = await apiFetch('/users/me', {
+    method: 'DELETE',
+  });
+  
+  if (!res.ok && res.status !== 204) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Не удалось удалить аккаунт');
+  }
+}
+
+export async function searchUsers(q) {
+  const res = await apiFetch(`/users/search?q=${encodeURIComponent(q)}`);
+  if (!res.ok) return [];
+  return res.json();
+}
+
 export async function getChats() {
   const res = await apiFetch('/chats');
   if (!res.ok) throw new Error('Не удалось загрузить чаты');
@@ -157,86 +206,17 @@ export async function sendMediaMessage(chatId, file, text = '') {
   return res.json();
 }
 
-export async function markChatRead(chatId) {
-  await apiFetch(`/chats/${chatId}/read`, { method: 'POST' });
+export async function markChatRead(chatId, messageId) {
+  if (!messageId) return;
+  await apiFetch(`/chats/${chatId}/read`, { 
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message_id: messageId })
+  });
 }
-
-export async function searchUsers(q) {
-  const res = await apiFetch(`/users/search?q=${encodeURIComponent(q)}`);
-  if (!res.ok) return [];
-  return res.json();
-}
-
-//Realtime
 
 export async function getRealtimeToken() {
   const res = await apiFetch('/realtime/token');
-  if (!res.ok) throw new Error('Не удалось получить токен');
-  return res.json();
-}
-
-export async function deleteMe() {
-  const res = await apiFetch('/users/me', {
-    method: 'DELETE',
-  });
-  if (!res.ok && res.status !== 204) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Не удалось удалить аккаунт');
-  }
-}
-
-export async function clearChatMessages(chatId) {
-
-  const res = await apiFetch(`/chats/${chatId}/messages`, {
-    method: 'DELETE',
-  });
-  
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Ошибка удаления');
-  }
-}
-
-// Обновление имени
-export async function updateProfile(data) {
-  const res = await apiFetch('/users/me', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Не удалось обновить профиль');
-  return res.json();
-}
-
-// Обновление аватара
-export async function updateAvatar(file) {
-  const form = new FormData();
-  form.append('file', file);
-
-  const res = await apiFetch('/users/me/avatar', {
-    method: 'POST',
-    body: form,
-  });
-  if (!res.ok) throw new Error('Не удалось обновить аватар');
-  return res.json();
-}
-
-// Смена пароля
-export async function changePassword(old_password, new_password) {
-  const res = await apiFetch('/auth/change-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ old_password, new_password }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Ошибка смены пароля (старый пароль или слабый новый)');
-  }
-}
-
-// Получение списка участников чата (для имен отправителей)
-export async function getChatMembers(chatId) {
-  const res = await apiFetch(`/chats/${chatId}/members`);
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error('Не удалось получить realtime-токен');
   return res.json();
 }
