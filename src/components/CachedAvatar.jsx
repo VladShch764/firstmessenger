@@ -14,17 +14,18 @@ export default function CachedAvatar({ src, fallbackChar, className, style }) {
     }
   }, [src]);
 
+  const baseStyle = { 
+    display: 'flex', 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    background: 'var(--accent)', 
+    color: '#fff', 
+    ...style 
+  };
+
   if (!displaySrc) {
-    return (
-      <div 
-        className={className} 
-        style={{ ...style, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-      >
-        {fallbackChar}
-      </div>
-    );
+    return <div className={className} style={baseStyle}>{fallbackChar}</div>;
   }
 
-  return <img src={displaySrc} alt="avatar" className={className} style={style} />;
+  return <img src={displaySrc} alt="avatar" className={className} style={baseStyle} />;
 }
-//fordeploy

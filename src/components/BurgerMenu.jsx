@@ -20,12 +20,13 @@ export default function BurgerMenu({
       <aside className={`menu ${open ? 'is-open' : ''}`}>
         
         <div className="menu-profile" onClick={onOpenProfile} style={{ cursor: 'pointer' }} title="Редактировать профиль">
-          <CachedAvatar 
-            src={user?.avatar_url ? `${mediaBase}${user.avatar_url}` : null} 
-            fallbackChar={firstLetter}
-            className="menu-avatar"
-            style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', background: 'var(--accent)', fontSize: '1.25rem', fontWeight: 600 }}
-          />
+          <div className="menu-avatar" style={{ overflow: 'hidden' }}>
+            <CachedAvatar 
+              src={user?.avatar_url ? `${mediaBase}${user.avatar_url}` : null} 
+              fallbackChar={firstLetter}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </div>
           <div className="menu-profile-info">
             <div className="menu-nickname">{displayName}</div>
             <div className="menu-status">В сети</div>

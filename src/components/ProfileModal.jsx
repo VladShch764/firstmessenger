@@ -58,12 +58,14 @@ export default function ProfileModal({ user, onClose, onUpdate, mediaBase }) {
         <form onSubmit={handleSave} className="profile-form">
           
           <div className="profile-avatar-edit">
-            <CachedAvatar 
-              src={user.avatar_url ? `${mediaBase}${user.avatar_url}` : null} 
-              fallbackChar={(firstName || user.username).charAt(0).toUpperCase()}
-              className="profile-avatar-img"
-              style={{ width: '80px', height: '80px', borderRadius: '50%', objectFit: 'cover', background: 'var(--accent)', color: '#fff', fontSize: '2rem', fontWeight: 'bold' }}
-            />
+            <div style={{ width: '80px', height: '80px', borderRadius: '50%', overflow: 'hidden' }}>
+              <CachedAvatar 
+                src={user.avatar_url ? `${mediaBase}${user.avatar_url}` : null} 
+                fallbackChar={(firstName || user.username).charAt(0).toUpperCase()}
+                className="profile-avatar-img"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', fontSize: '2rem' }}
+              />
+            </div>
             <input 
               type="file" 
               accept="image/*" 
