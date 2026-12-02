@@ -32,7 +32,6 @@ export function disconnectRealtime() {
     subscription?.unsubscribe();
     client?.disconnect();
   } catch {
-    // ignore
   }
   client = null;
   subscription = null;

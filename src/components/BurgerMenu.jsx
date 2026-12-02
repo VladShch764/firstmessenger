@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import CachedAvatar from './CachedAvatar.jsx';
 
 export default function BurgerMenu({
   open, onClose, user, chats, activeChatId, onSelectChat, onLogout, onDeleteAccount, onOpenProfile, mediaBase
@@ -19,17 +20,12 @@ export default function BurgerMenu({
       <aside className={`menu ${open ? 'is-open' : ''}`}>
         
         <div className="menu-profile" onClick={onOpenProfile} style={{ cursor: 'pointer' }} title="Редактировать профиль">
-          <div className="menu-avatar">
-             {user?.avatar_url ? (
-               <img 
-                 src={`${mediaBase}${user.avatar_url}`} 
-                 alt="avatar" 
-                 style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} 
-               />
-             ) : (
-               firstLetter
-             )}
-          </div>
+          <CachedAvatar 
+            src={user?.avatar_url ? `${mediaBase}${user.avatar_url}` : null} 
+            fallbackChar={firstLetter}
+            className="menu-avatar"
+            style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', background: 'var(--accent)', fontSize: '1.25rem', fontWeight: 600 }}
+          />
           <div className="menu-profile-info">
             <div className="menu-nickname">{displayName}</div>
             <div className="menu-status">В сети</div>

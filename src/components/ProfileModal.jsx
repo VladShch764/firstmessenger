@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { updateProfile, updateAvatar, changePassword } from '../utils/api.js';
+import CachedAvatar from './CachedAvatar.jsx';
 
 export default function ProfileModal({ user, onClose, onUpdate, mediaBase }) {
   const [firstName, setFirstName] = useState(user.first_name || '');
@@ -57,13 +58,12 @@ export default function ProfileModal({ user, onClose, onUpdate, mediaBase }) {
         <form onSubmit={handleSave} className="profile-form">
           
           <div className="profile-avatar-edit">
-            {user.avatar_url ? (
-              <img src={`${mediaBase}${user.avatar_url}`} alt="avatar" className="profile-avatar-img" />
-            ) : (
-              <div className="profile-avatar-placeholder">
-                {(firstName || user.username).charAt(0).toUpperCase()}
-              </div>
-            )}
+            <CachedAvatar 
+              src={user.avatar_url ? `${mediaBase}${user.avatar_url}` : null} 
+              fallbackChar={(firstName || user.username).charAt(0).toUpperCase()}
+              className="profile-avatar-img"
+              style={{ width: '80px', height: '80px', borderRadius: '50%', objectFit: 'cover', background: 'var(--accent)', color: '#fff', fontSize: '2rem', fontWeight: 'bold' }}
+            />
             <input 
               type="file" 
               accept="image/*" 

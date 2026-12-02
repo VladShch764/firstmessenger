@@ -12,18 +12,12 @@ let refreshPromise = null;
 async function refreshAccessToken() {
   const refresh_token = getRefreshToken();
   if (!refresh_token) throw new Error('No refresh token');
-
   const res = await fetch(`${API_BASE}/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh_token }),
   });
-
-  if (!res.ok) {
-    clearTokens();
-    throw new Error('Refresh failed');
-  }
-
+  if (!res.ok) { clearTokens(); throw new Error('Refresh failed'); }
   const data = await res.json();
   setTokens(data.access_token, data.refresh_token);
   return data.access_token;
@@ -32,7 +26,6 @@ async function refreshAccessToken() {
 export async function apiFetch(path, options = {}) {
   const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
   const headers = { ...(options.headers || {}) };
-
   const token = getAccessToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -43,7 +36,6 @@ export async function apiFetch(path, options = {}) {
       if (!refreshPromise) refreshPromise = refreshAccessToken();
       const newToken = await refreshPromise;
       refreshPromise = null;
-
       headers['Authorization'] = `Bearer ${newToken}`;
       res = await fetch(url, { ...options, headers });
     } catch (e) {
@@ -52,7 +44,6 @@ export async function apiFetch(path, options = {}) {
       throw new Error('Unauthorized');
     }
   }
-
   return res;
 }
 
@@ -77,15 +68,9 @@ export async function register({ username, password, firstName, avatar }) {
   form.append('password', password);
   if (firstName) form.append('first_name', firstName);
   if (avatar) form.append('avatar', avatar);
-
-  const res = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    body: form,
-  });
-  
+  const res = await fetch(`${API_BASE}/auth/register`, { method: 'POST', body: form });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    console.error('Register error:', err);
     throw new Error(err.detail || 'Ошибка регистрации');
   }
   const data = await res.json();
@@ -101,8 +86,7 @@ export async function logout() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token }),
     });
-  } catch {
-  }
+  } catch {}
   clearTokens();
 }
 
@@ -125,11 +109,7 @@ export async function updateProfile(data) {
 export async function updateAvatar(file) {
   const form = new FormData();
   form.append('file', file);
-
-  const res = await apiFetch('/users/me/avatar', {
-    method: 'POST',
-    body: form,
-  });
+  const res = await apiFetch('/users/me/avatar', { method: 'POST', body: form });
   if (!res.ok) throw new Error('Не удалось обновить аватар');
   return res.json();
 }
@@ -147,10 +127,7 @@ export async function changePassword(old_password, new_password) {
 }
 
 export async function deleteMe() {
-  const res = await apiFetch('/users/me', {
-    method: 'DELETE',
-  });
-  
+  const res = await apiFetch('/users/me', { method: 'DELETE' });
   if (!res.ok && res.status !== 204) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Не удалось удалить аккаунт');
@@ -169,8 +146,10 @@ export async function getChats() {
   return res.json();
 }
 
-export async function getMessages(chatId) {
-  const res = await apiFetch(`/chats/${chatId}/messages`);
+export async function getMessages(chatId, beforeId = null, limit = 30) {
+  let url = `/chats/${chatId}/messages?limit=${limit}`;
+  if (beforeId) url += `&before_id=${beforeId}`;
+  const res = await apiFetch(url);
   if (!res.ok) throw new Error('Не удалось загрузить сообщения');
   return res.json();
 }
@@ -187,21 +166,11 @@ export async function sendTextMessage(chatId, text) {
 
 export async function sendMediaMessage(chatId, file, text = '') {
   const form = new FormData();
-  const type = file.type.startsWith('image/')
-    ? 'image'
-    : file.type.startsWith('video/')
-    ? 'video'
-    : file.type.startsWith('audio/')
-    ? 'voice'
-    : 'file';
+  const type = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'voice' : 'file';
   form.append('type', type);
   form.append('text', text);
   form.append('file', file);
-
-  const res = await apiFetch(`/chats/${chatId}/messages/media`, {
-    method: 'POST',
-    body: form,
-  });
+  const res = await apiFetch(`/chats/${chatId}/messages/media`, { method: 'POST', body: form });
   if (!res.ok) throw new Error('Не удалось отправить файл');
   return res.json();
 }
